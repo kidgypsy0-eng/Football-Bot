@@ -256,7 +256,7 @@ def handle_command(chat_id, text):
         cmd = parts[0].lower() if parts else ""
         is_admin = chat_id in ADMIN_IDS
 
-    if cmd == "/approve" and is_admin:
+        if cmd == "/approve" and is_admin:
         if len(parts) < 2:
             show_menu(chat_id, "Use: /approve <id>")
             return
