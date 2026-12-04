@@ -120,7 +120,7 @@ def get_team_form(team_id, last=5):
         return "".join(form)
     except Exception:
         return ""
-  def fetch_next_matches(days=3):
+def fetch_next_matches(days=3):
     out = []
     for name, lid in LEAGUES.items():
         try:
