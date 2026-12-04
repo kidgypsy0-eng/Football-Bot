@@ -76,7 +76,7 @@ def show_menu(chat_id, text):
     }
     send_msg(chat_id, text, reply_markup=kb)
 
-def fetch_league(league_id, season=2025):
+def fetch_league(league_id, season=2026):
     try:
         url = "https://api-football-v1.p.rapidapi.com/v3/fixtures"
         headers = {"X-RapidAPI-Key": API_KEY, "X-RapidAPI-Host": API_HOST}
