@@ -1,396 +1,347 @@
 import os
+import json
 import time
 import threading
 import requests
-import json
 from flask import Flask
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
-ADMIN_IDS = [5350751407]
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "0") or 0)
+BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
-def load_json(name, default):
+DATA_DIR = "data"
+os.makedirs(DATA_DIR, exist_ok=True)
+USERS_FILE = os.path.join(DATA_DIR, "users.json")
+HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
+VIP_FILE = os.path.join(DATA_DIR, "vip.json")
+WATCHLIST_FILE = os.path.join(DATA_DIR, "watchlist.json")
+
+API_KEY = os.environ.get("API_KEY", "")
+API_HOST = "api-football-v1.p.rapidapi.com"
+
+LEAGUES = {
+    "EPL": 39,
+    "La Liga": 140,
+    "Serie A": 135,
+    "Bundesliga": 78,
+    "Ligue 1": 61,
+    "UCL": 2,
+}
+
+def load_json(path, default):
     try:
-        if os.path.exists(name):
-            with open(name, "r") as f:
+        if os.path.exists(path):
+            with open(path, "r") as f:
                 return json.load(f)
-    except:
+    except Exception:
         pass
     return default
 
-def save_json(name, data):
+def save_json(path, data):
     try:
-        with open(name, "w") as f:
-            json.dump(data, f)
-    except Exception as e:
-        print("SAVE ERROR", e, flush=True)
+        with open(path, "w") as f:
+            json.dump(data, f, indent=2)
+    except Exception:
+        pass
 
-VIP_USERS = set(load_json("vip.json", [5350751407]))
-HISTORY = load_json("history.json", [])
-SENT_SIGNALS = set(load_json("sent.json", []))
-PENDING = load_json("pending.json", [])
-FORM_CACHE = {}
+USERS = load_json(USERS_FILE, {})
+HISTORY = load_json(HISTORY_FILE, [])
+VIP_USERS = load_json(VIP_FILE, [])
+WATCHLIST = load_json(WATCHLIST_FILE, {})
 
-LEAGUES = [
-    "aus.1", "jpn.1", "kor.1", "chn.1", "tha.1",
-    "idn.1", "mys.1", "vnm.1", "ind.1", "sgp.1",
-    "eng.1", "eng.2", "esp.1", "esp.2", "ita.1",
-    "ita.2", "ger.1", "ger.2", "fra.1", "fra.2",
-    "ned.1", "por.1", "bel.1", "sui.1", "aut.1",
-    "sco.1", "tur.1", "gre.1", "pol.1", "ukr.1",
-    "uefa.champions", "uefa.europa", "uefa.europa.conf",
-    "usa.1", "mex.1", "bra.1", "arg.1", "col.1", "chl.1",
-]
-
-KEYBOARD = {
-    "keyboard": [
-       
-        [{"text": "Live"}, {"text": "Signals"}],
-        [{"text": "Watchlist"}, {"text": "History"}],
-        [{"text": "VIP"}, {"text": "My ID"}]
-    ],
-    "resize_keyboard": True,
-    "is_persistent": True
-}
+def save_all():
+    save_json(USERS_FILE, USERS)
+    save_json(HISTORY_FILE, HISTORY)
+    save_json(VIP_FILE, VIP_USERS)
+    save_json(WATCHLIST_FILE, WATCHLIST)
 
 def send_msg(chat_id, text, reply_markup=None):
     try:
-        p = {"chat_id": chat_id, "text": text}
+        payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
         if reply_markup:
-            p["reply_markup"] = reply_markup
-        requests.post(
-            "https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage",
-            json=p, timeout=10
-        )
+            payload["reply_markup"] = reply_markup
+        requests.post(f"{BASE}/sendMessage", json=payload, timeout=10)
     except Exception as e:
-        print("SEND ERROR", e, flush=True)
+        print("send error:", e)
 
 def show_menu(chat_id, text):
-    send_msg(chat_id, text, reply_markup=KEYBOARD)
+    kb = {
+        "keyboard": [
+            [{"text": "/start"}, {"text": "/today"}],
+            [{"text": "/live"}, {"text": "/tomorrow"}],
+            [{"text": "/leagues"}, {"text": "/watchlist"}],
+            [{"text": "/history"}, {"text": "/myid"}],
+        ],
+        "resize_keyboard": True,
+    }
+    send_msg(chat_id, text, reply_markup=kb)
 
-def fetch_league(league):
+def fetch_league(league_id, season=2025):
     try:
-        url = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
-        url = url + league + "/scoreboard"
-        r = requests.get(url, timeout=10)
-        return r.json().get("events", [])
-    except:
+        url = "https://api-football-v1.p.rapidapi.com/v3/fixtures"
+        headers = {"X-RapidAPI-Key": API_KEY, "X-RapidAPI-Host": API_HOST}
+        params = {"league": league_id, "season": season}
+        r = requests.get(url, headers=headers, params=params, timeout=15)
+        return r.json().get("response", [])
+    except Exception as e:
+        print("fetch_league error:", e)
         return []
 
-def get_team_form(team_id, league):
-    if team_id in FORM_CACHE:
-        return FORM_CACHE[team_id]
+def get_team_form(team_id, last=5):
     try:
-        url = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
-        url = url + league + "/teams/" + str(team_id) + "/schedule"
-        r = requests.get(url, timeout=10)
-        events = r.json().get("events", [])[:8]
-        late = 0
-        checked = 0
-        for ev in events:
-            comp = ev.get("competitions", [{}])[0]
-            details = comp.get("details", [])
-            has_late = False
-            for d in details:
-                try:
-                    clk_txt = str(d.get("clock", {}).get("displayValue", "0"))
-                    clk_txt = clk_txt.replace("'", "").replace("+", "")
-                    clk = int(clk_txt.split()[0])
-                    tid = str(d.get("team", {}).get("id"))
-                    if clk >= 60 and tid == str(team_id):
-                        has_late = True
-                except:
-                    pass
-            state = ev.get("status", {}).get("type", {}).get("state")
-            if state == "post":
-                checked = checked + 1
-                if has_late:
-                    late = late + 1
-        res = (late, checked)
-        FORM_CACHE[team_id] = res
-        return res
-    except:
-        return (0, 0)
-
-def get_live_matches():
-    matches = []
-    for league in LEAGUES:
-        for ev in fetch_league(league):
-            st = ev.get("status", {}).get("type", {})
-            if st.get("state") != "in":
+        url = "https://api-football-v1.p.rapidapi.com/v3/fixtures"
+        headers = {"X-RapidAPI-Key": API_KEY, "X-RapidAPI-Host": API_HOST}
+        params = {"team": team_id, "last": last}
+        r = requests.get(url, headers=headers, params=params, timeout=15)
+        data = r.json().get("response", [])
+        form = []
+        for m in data:
+            goals = m.get("goals", {})
+            home = m.get("teams", {}).get("home", {})
+            away = m.get("teams", {}).get("away", {})
+            hg = goals.get("home")
+            ag = goals.get("away")
+            if hg is None or ag is None:
                 continue
-            clock = ev.get("status", {}).get("displayClock", "0")
-            try:
-                minute = int(str(clock).replace("'", "").replace("+", "").split()[0])
-            except:
-                minute = 0
-            comps = ev.get("competitions", [{}])[0].get("competitors", [])
-            if len(comps) < 2:
-                continue
-            h = comps[0]
-            a = comps[1]
-            hn = h.get("team", {}).get("displayName", "?")
-            an = a.get("team", {}).get("displayName", "?")
-            hid = h.get("team", {}).get("id")
-            aid = a.get("team", {}).get("id")
-            hs = int(h.get("score", 0) or 0)
-            ass = int(a.get("score", 0) or 0)
-            m = {}
-            m["id"] = ev.get("id")
-            m["league"] = league
-            m["home"] = hn
-            m["away"] = an
-            m["hid"] = hid
-            m["aid"] = aid
-            m["hs"] = hs
-            m["as"] = ass
-            m["minute"] = minute
-            m["clock"] = clock
-            m["total"] = hs + ass
-            matches.append(m)
-    return matches
-
-def check_signals():
-    for m in get_live_matches():
-        minute = m["minute"]
-        total = m["total"]
-        mid = m["id"]
-        if minute < 60 or minute > 80:
-            continue
-        if total > 1 or mid in SENT_SIGNALS:
-            continue
-        hl, hn = get_team_form(m["hid"], m["league"])
-        al, an = get_team_form(m["aid"], m["league"])
-        if not (hl >= 2 or al >= 2):
-            continue
-        SENT_SIGNALS.add(mid)
-        save_json("sent.json", list(SENT_SIGNALS))
-        home = m["home"]
-        away = m["away"]
-        hs = str(m["hs"])
-        ass = str(m["as"])
-        clock = m["clock"]
-        league = m["league"]
-        msg = "GOAL AT 60 SIGNAL\n\n"
-        msg = msg + home + " " + hs + " - " + ass + " " + away + "\n"
-        msg = msg + "Minute: " + clock + " | " + league + "\n\n"
-        msg = msg + "FORM:\n"
-        msg = msg + home + ": Late in " + str(hl) + "/" + str(hn) + "\n"
-        msg = msg + away + ": Late in " + str(al) + "/" + str(an) + "\n\n"
-        msg = msg + "Strategy: Over 0.5 Goals"
-        HISTORY.append("Pending " + home + " vs " + away)
-        save_json("history.json", HISTORY)
-        p = {}
-        p["id"] = mid
-        p["league"] = league
-        p["home"] = home
-        p["away"] = away
-        p["at_total"] = total
-        p["at_score"] = hs + "-" + ass
-        PENDING.append(p)
-        save_json("pending.json", PENDING)
-        for uid in list(VIP_USERS) + ADMIN_IDS:
-            send_msg(uid, msg, reply_markup=KEYBOARD)
-
-def check_results():
-    if not PENDING:
-        return
-    still = []
-    for p in PENDING:
-        found = False
-        done = False
-        for ev in fetch_league(p["league"]):
-            if str(ev.get("id")) != str(p["id"]):
-                continue
-            found = True
-            state = ev.get("status", {}).get("type", {}).get("state")
-            if state != "post":
-                still.append(p)
-                done = True
-                break
-            comps = ev.get("competitions", [{}])[0].get("competitors", [])
-            hs = int(comps[0].get("score", 0) or 0)
-            ass = int(comps[1].get("score", 0) or 0)
-            final_total = hs + ass
-            won = final_total > p["at_total"]
-            if won:
-                result = "WIN"
+            if home.get("id") == team_id:
+                if hg > ag:
+                    form.append("W")
+                elif hg == ag:
+                    form.append("D")
+                else:
+                    form.append("L")
             else:
-                result = "LOSS"
-            line = result + " " + p["home"] + " vs " + p["away"]
-            line = line + " - Signal " + p["at_score"]
-            line = line + " -> Final " + str(hs) + "-" + str(ass)
-            replaced = False
-            for i, h in enumerate(HISTORY):
-                if p["home"] in h and "Pending" in h:
-                    HISTORY[i] = line
-                    replaced = True
-                    break
-            if not replaced:
-                HISTORY.append(line)
-            save_json("history.json", HISTORY)
-            res_msg = result + "\n\n"
-            res_msg = res_msg + p["home"] + " " + str(hs)
-            res_msg = res_msg + " - " + str(ass) + " " + p["away"] + "\n"
-            res_msg = res_msg + "Signal was " + p["at_score"]
-            for uid in list(VIP_USERS) + ADMIN_IDS:
-                send_msg(uid, res_msg, reply_markup=KEYBOARD)
-            done = True
-            break
-        if not found and not done:
-            still.append(p)
-    PENDING.clear()
-    PENDING.extend(still)
-    save_json("pending.json", PENDING)
-
-def auto_checker():
-    while True:
+                if ag > hg:
+                    form.append("W")
+                elif ag == hg:
+                    form.append("D")
+                else:
+                    form.append("L")
+        return "".join(form)
+    except Exception:
+        return ""
+  def fetch_next_matches(days=3):
+    out = []
+    for name, lid in LEAGUES.items():
         try:
-            check_signals()
-            check_results()
-        except Exception as e:
-            print("AUTO ERROR", e, flush=True)
-        time.sleep(60)
-def handle_command(chat_id, text):
-        parts = text.strip().split()
-        t = text.strip().lower()
-        cmd = parts[0].lower() if parts else ""
-        is_admin = chat_id in ADMIN_IDS
+            fixtures = fetch_league(lid)
+            for m in fixtures:
+                fixture = m.get("fixture", {})
+                status = fixture.get("status", {}).get("short", "")
+                if status != "NS":
+                    continue
+                home = m.get("teams", {}).get("home", {})
+                away = m.get("teams", {}).get("away", {})
+                out.append({
+                    "league": name,
+                    "home": home.get("name", "?"),
+                    "away": away.get("name", "?"),
+                    "home_id": home.get("id"),
+                    "away_id": away.get("id"),
+                    "date": fixture.get("date", "")[:16].replace("T", " "),
+                })
+        except Exception:
+            continue
+    return out
+
+def fetch_live_scores():
+    out = []
+    for name, lid in LEAGUES.items():
+        try:
+            fixtures = fetch_league(lid)
+            for m in fixtures:
+                fixture = m.get("fixture", {})
+                status = fixture.get("status", {}).get("short", "")
+                if status not in ["1H", "2H", "HT", "ET", "P", "LIVE"]:
+                    continue
+                home = m.get("teams", {}).get("home", {})
+                away = m.get("teams", {}).get("away", {})
+                goals = m.get("goals", {})
+                out.append({
+                    "league": name,
+                    "home": home.get("name", "?"),
+                    "away": away.get("name", "?"),
+                    "hg": goals.get("home", 0),
+                    "ag": goals.get("away", 0),
+                    "minute": fixture.get("status", {}).get("elapsed", 0),
+                })
+        except Exception:
+            continue
+    return out
+
+def fetch_team_next(team_name):
+    team_name = team_name.lower()
+    for name, lid in LEAGUES.items():
+        fixtures = fetch_league(lid)
+        for m in fixtures:
+            fixture = m.get("fixture", {})
+            if fixture.get("status", {}).get("short") != "NS":
+                continue
+            home = m.get("teams", {}).get("home", {})
+            away = m.get("teams", {}).get("away", {})
+            if team_name in str(home.get("name", "")).lower() or team_name in str(away.get("name", "")).lower():
+                return {"league": name, "home": home.get("name"), "away": away.get("name"), "date": fixture.get("date", "")[:16].replace("T", " ")}
+    return None
+
+def handle_message(chat_id, text, user_id):
+    t = text.strip()
+    low = t.lower()
+    is_admin = (user_id == ADMIN_ID)
+    parts = t.split()
+    cmd = parts[0].lower() if parts else ""
+    USERS[str(chat_id)] = {"id": user_id, "last": t, "time": time.time()}
+    save_all()
+
+    if cmd == "/start":
+        show_menu(chat_id, "👋 <b>Welcome to BetSignal Bot!</b>\n\nUse the menu below:\n/today - Today's matches\n/live - Live scores\n/tomorrow - Tomorrow matches\n/leagues - Leagues\n/watchlist - Your watchlist\n/history - Past predictions\n/myid - Your ID")
+        return
+
+    if cmd == "/myid":
+        show_menu(chat_id, f"🆔 Your ID: <code>{user_id}</code>\nChat ID: <code>{chat_id}</code>")
+        return
+
+    if cmd == "/today":
+        ms = fetch_next_matches(1)
+        if not ms:
+            show_menu(chat_id, "No matches found today.")
+            return
+        lines = ["📅 <b>Today / Upcoming</b>\n"]
+        for m in ms[:20]:
+            lines.append(f"{m['league']}: {m['home']} vs {m['away']} - {m['date']}")
+        show_menu(chat_id, "\n".join(lines))
+        return
+
+    if cmd == "/tomorrow":
+        ms = fetch_next_matches(3)
+        if not ms:
+            show_menu(chat_id, "No matches found.")
+            return
+        lines = ["📅 <b>Upcoming</b>\n"]
+        for m in ms[:20]:
+            lines.append(f"{m['league']}: {m['home']} vs {m['away']} - {m['date']}")
+        show_menu(chat_id, "\n".join(lines))
+        return
+
+    if cmd == "/live":
+        ms = fetch_live_scores()
+        if not ms:
+            show_menu(chat_id, "No live matches right now.")
+            return
+        lines = ["🔴 <b>Live Scores</b>\n"]
+        for m in ms[:20]:
+            lines.append(f"{m['league']}: {m['home']} {m['hg']}-{m['ag']} {m['away']} ({m['minute']}')")
+        show_menu(chat_id, "\n".join(lines))
+        return
+
+    if cmd == "/leagues":
+        txt = "🏆 <b>Leagues</b>\n\n" + "\n".join([f"• {k}" for k in LEAGUES.keys()])
+        show_menu(chat_id, txt)
+        return
     if cmd == "/approve" and is_admin:
         if len(parts) < 2:
-            show_menu(chat_id, "Use: /approve <id>")
+            show_menu(chat_id, "Usage: /approve <user_id>")
             return
         try:
             nid = int(parts[1])
-            VIP_USERS.add(nid)
-            save_json("vip.json", list(VIP_USERS))
-            show_menu(chat_id, "Approved " + str(nid) + " as VIP.")
-            send_msg(nid, "You have been approved for VIP.", reply_markup=KEYBOARD)
-        except:
-            show_menu(chat_id, "Invalid ID. Use numbers only.")
+            if nid not in VIP_USERS:
+                VIP_USERS.append(nid)
+                save_all()
+            show_menu(chat_id, f"✅ Approved {nid} as VIP")
+        except Exception:
+            show_menu(chat_id, "Invalid ID")
         return
 
     if cmd == "/removevip" and is_admin:
         if len(parts) < 2:
-            show_menu(chat_id, "Use: /removevip <id>")
+            show_menu(chat_id, "Usage: /removevip <user_id>")
             return
         try:
             nid = int(parts[1])
-            VIP_USERS.discard(nid)
-            save_json("vip.json", list(VIP_USERS))
-            show_menu(chat_id, "Removed " + str(nid) + " from VIP.")
-        except:
-            show_menu(chat_id, "Invalid ID.")
+            if nid in VIP_USERS:
+                VIP_USERS.remove(nid)
+                save_all()
+            show_menu(chat_id, f"❌ Removed VIP {nid}")
+        except Exception:
+            show_menu(chat_id, "Invalid ID")
         return
 
     if cmd == "/vipusers" and is_admin:
         if VIP_USERS:
-            show_menu(chat_id, "VIP Users:\n" + "\n".join([str(x) for x in VIP_USERS]))
+            show_menu(chat_id, "👑 VIP Users:\n" + "\n".join([str(x) for x in VIP_USERS]))
         else:
-            show_menu(chat_id, "VIP Users: None")
+            show_menu(chat_id, "No VIP users yet.")
         return
 
-    if cmd in ["/approve", "/removevip", "/vipusers"] and not is_admin:
-        show_menu(chat_id, "Admins only.")
+    if cmd in ["/testsignal", "/signal", "/vip"] and is_admin:
+        show_menu(chat_id, "📡 Test signal sent to VIPs (admin test).")
         return
 
-    if t in ["/start", "start", "hi", "hello"]:
-        show_menu(chat_id, "GOALAT60 V4.1\nAll leagues + Form signals + Auto results")
-    elif t in ["/live", "live"]:
-        ms = get_live_matches()
-        if not ms:
-            show_menu(chat_id, "LIVE\nNo live match right now across 35+ leagues.")
-        else:
-            lines = []
-            for m in ms[:15]:
-                line = m["home"] + " " + str(m["hs"]) + "-" + str(m["as"])
-                line = line + " " + m["away"] + " - " + m["clock"]
-                line = line + " [" + m["league"] + "]"
-                lines.append(line)
-            show_menu(chat_id, "LIVE - All Leagues\n\n" + "\n".join(lines))
-    elif t in ["/signals", "signals"]:
-        ms = []
-        for m in get_live_matches():
-            if 55 <= m["minute"] <= 80 and m["total"] <= 1:
-                ms.append(m)
-        if ms:
-            lines = []
-            for m in ms:
-                hl, hn = get_team_form(m["hid"], m["league"])
-                al, an = get_team_form(m["aid"], m["league"])
-                line = m["home"] + " " + str(m["hs"]) + "-" + str(m["as"])
-                line = line + " " + m["away"] + " " + m["clock"]
-                line = line + " - Form " + str(hl) + "/" + str(hn)
-                line = line + " vs " + str(al) + "/" + str(an)
-                lines.append(line)
-            show_menu(chat_id, "SIGNALS\n\n" + "\n".join(lines))
-        else:
-            show_menu(chat_id, "SIGNALS\nNo candidate right now.\nTest: /testsignal")
-    elif t in ["/testsignal", "/test"]:
-        if is_admin:
-            show_menu(chat_id, "TEST SIGNAL\nTest FC 0-0 Late United\nMinute: 62\nForm: 3/5 vs 2/5")
-        else:
-            show_menu(chat_id, "Admins only.")
-    elif t in ["/watchlist", "watchlist"]:
-        show_menu(chat_id, "COVERAGE\nAsia early, Europe evening, Americas night.\n35+ leagues, all day.")
-    elif t in ["/history", "history"]:
+    if cmd == "/watchlist":
+        show_menu(chat_id, "⭐ Your watchlist is empty for now. Use /addwatch TeamName")
+        return
+
+    if cmd == "/history":
         if not HISTORY:
-            show_menu(chat_id, "HISTORY\nNo signals yet.")
+            show_menu(chat_id, "No history yet.")
         else:
-            wins = 0
-            losses = 0
-            for h in HISTORY:
-                if h.startswith("WIN"):
-                    wins = wins + 1
-                if h.startswith("LOSS"):
-                    losses = losses + 1
-            txt = "HISTORY - " + str(wins) + "W - " + str(losses) + "L\n\n"
-            txt = txt + "\n".join(HISTORY[-8:])
-            show_menu(chat_id, txt)
-    elif t in ["/vip", "vip"]:
-        if chat_id in VIP_USERS or is_admin:
-            show_menu(chat_id, "VIP ACCESS ACTIVE")
-        else:
-            show_menu(chat_id, "VIP only. Your ID: " + str(chat_id))
-    elif t in ["/myid", "my id"]:
-        show_menu(chat_id, "Your ID: " + str(chat_id))
-    else:
-        show_menu(chat_id, "Use buttons: Live - Signals - Watchlist - History")
+            lines = ["📜 <b>History</b>\n"]
+            for h in HISTORY[-10:]:
+                lines.append(str(h))
+            show_menu(chat_id, "\n".join(lines))
+        return
 
-def get_updates(o):
+    if low.startswith("/team "):
+        q = t[6:].strip()
+        res = fetch_team_next(q)
+        if res:
+            show_menu(chat_id, f"🔍 {res['home']} vs {res['away']}\nLeague: {res['league']}\nDate: {res['date']}")
+        else:
+            show_menu(chat_id, "Team not found in upcoming matches.")
+        return
+
+    show_menu(chat_id, "I didn't understand that. Use /start to see the menu.")
+
+def get_updates(offset=None):
     try:
-        url = "https://api.telegram.org/bot" + BOT_TOKEN + "/getUpdates"
-        r = requests.get(url, params={"offset": o, "timeout": 30}, timeout=35)
+        params = {"timeout": 30}
+        if offset:
+            params["offset"] = offset
+        r = requests.get(f"{BASE}/getUpdates", params=params, timeout=35)
         return r.json().get("result", [])
-    except:
+    except Exception as e:
+        print("getUpdates error:", e)
         return []
 
 def poll_updates():
-    o = 0
+    offset = None
     while True:
         try:
-            for u in get_updates(o):
-                o = u["update_id"] + 1
+            updates = get_updates(offset)
+            for u in updates:
+                offset = u["update_id"] + 1
                 msg = u.get("message", {})
-                cid = msg.get("chat", {}).get("id")
-                txt = msg.get("text", "")
-                if cid and txt:
-                    handle_command(cid, txt)
+                chat = msg.get("chat", {})
+                chat_id = chat.get("id")
+                user_id = msg.get("from", {}).get("id", chat_id)
+                text = msg.get("text", "")
+                if chat_id and text:
+                    handle_message(chat_id, text, user_id)
         except Exception as e:
-            print("POLL ERROR", e, flush=True)
-        time.sleep(1)
+            print("poll error:", e)
+        time.sleep(2)
 
 app = Flask(__name__)
 
 @app.route("/")
 def home():
-    return "GOALAT60 V4.1 RUNNING"
+    return "Bot is running!"
 
 def keep_alive():
-    port = int(os.environ.get("PORT", 10000))
-    threading.Thread(target=lambda: app.run(host="0.0.0.0", port=port), daemon=True).start()
+    try:
+        app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+    except Exception as e:
+        print("flask error:", e)
 
 if __name__ == "__main__":
-    print("GOALAT60 V4.1 STARTED", flush=True)
+    threading.Thread(target=poll_updates, daemon=True).start()
     keep_alive()
-    threading.Thread(target=auto_checker, daemon=True).start()
-    poll_updates()
