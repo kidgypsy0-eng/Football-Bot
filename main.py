@@ -107,4 +107,4 @@ def check_signals():
     if not (hl >= 2 or al >= 2): continue
     SENT_SIGNALS.add(m["id"]); save_json("sent.json", list(SENT_SIGNALS))
     msg = f"🚨 GOAL AT 60' SIGNAL\n\n{m['home']} {m['hs']} - {m['as']} {m['away']}\nMinute: {m['clock']} | League: {m['league']}\n\n📊 FORM (Last 5-8):\n{m['home']}: Late in {hl}/{hn}\n{m['away']}: Late in {al}/{an}\n\nStrategy: Over 0.5 Goals / Next Goal"
-    HISTORY.append(f"⏳ {m['home']} vs {m['away']} - 60' Signal {
+        HISTORY.append("Pending " + m["home"] + " vs " + m["away"] + " - 60 Signal " + str(m["hs"]) + "-" + str(m["as"]))
