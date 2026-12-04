@@ -195,7 +195,14 @@ def handle_message(chat_id, text, user_id):
     if cmd == "/start":
         show_menu(chat_id, "👋 <b>Welcome to BetSignal Bot!</b>\n\nUse the menu below:\n/today - Today's matches\n/live - Live scores\n/tomorrow - Tomorrow matches\n/leagues - Leagues\n/watchlist - Your watchlist\n/history - Past predictions\n/myid - Your ID")
         return
-
+    if cmd == "/debug":
+        try:
+            r = requests.get("https://api-football-v1.p.rapidapi.com/v3/status", headers={"X-RapidAPI-Key": API_KEY, "X-RapidAPI-Host": API_HOST}, timeout=10)
+            show_menu(chat_id, f"API status: {r.status_code}\n{str(r.text)[:600]}")
+        except Exception as e:
+            show_menu(chat_id, f"Debug error: {e}")
+        return
+        
     if cmd == "/myid":
         show_menu(chat_id, f"🆔 Your ID: <code>{user_id}</code>\nChat ID: <code>{chat_id}</code>")
         return
