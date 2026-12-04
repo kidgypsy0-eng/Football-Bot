@@ -185,6 +185,16 @@ def handle_command(chat_id, text):
     cmd = t
   cmd = cmd.strip().lower()
   is_admin = chat_id in ADMIN_IDS
-  if cmd == "/start":
-    msg = "<b>👋 Welcome to GoalAt60!</b>"
-    msg =
+    if cmd == "/start":
+    msg = "Welcome to GoalAt60! Use buttons below."
+    send_msg(chat_id, msg)
+  elif cmd == "/myid":
+    send_msg(chat_id, "Your ID is: " + str(chat_id) + " Admin: " + str(is_admin))
+  elif cmd == "/help":
+    send_msg(chat_id, "Live - signals, Watchlist - alerts ON, History - past signals, VIP - Premium")
+  elif cmd == "/history":
+    if len(HISTORY) == 0:
+      send_msg(chat_id, "No signals yet today.")
+      return
+    msg = "History: " + " | ".join(HISTORY[:10])
+    send_msg(chat_id, msg)
