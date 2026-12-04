@@ -250,3 +250,148 @@ def auto_checker():
         except Exception as e:
             print("AUTO ERROR", e, flush=True)
         time.sleep(60)
+        def handle_command(chat_id, text):
+    parts = text.strip().split()
+    t = text.strip().lower()
+    cmd = parts[0].lower() if parts else ""
+    is_admin = chat_id in ADMIN_IDS
+
+    if cmd == "/approve" and is_admin:
+        if len(parts) < 2:
+            show_menu(chat_id, "Use: /approve <id>")
+            return
+        try:
+            nid = int(parts[1])
+            VIP_USERS.add(nid)
+            save_json("vip.json", list(VIP_USERS))
+            show_menu(chat_id, "Approved " + str(nid) + " as VIP.")
+            send_msg(nid, "You have been approved for VIP.", reply_markup=KEYBOARD)
+        except:
+            show_menu(chat_id, "Invalid ID. Use numbers only.")
+        return
+
+    if cmd == "/removevip" and is_admin:
+        if len(parts) < 2:
+            show_menu(chat_id, "Use: /removevip <id>")
+            return
+        try:
+            nid = int(parts[1])
+            VIP_USERS.discard(nid)
+            save_json("vip.json", list(VIP_USERS))
+            show_menu(chat_id, "Removed " + str(nid) + " from VIP.")
+        except:
+            show_menu(chat_id, "Invalid ID.")
+        return
+
+    if cmd == "/vipusers" and is_admin:
+        if VIP_USERS:
+            show_menu(chat_id, "VIP Users:\n" + "\n".join([str(x) for x in VIP_USERS]))
+        else:
+            show_menu(chat_id, "VIP Users: None")
+        return
+
+    if cmd in ["/approve", "/removevip", "/vipusers"] and not is_admin:
+        show_menu(chat_id, "Admins only.")
+        return
+
+    if t in ["/start", "start", "hi", "hello"]:
+        show_menu(chat_id, "GOALAT60 V4.1\nAll leagues + Form signals + Auto results")
+    elif t in ["/live", "live"]:
+        ms = get_live_matches()
+        if not ms:
+            show_menu(chat_id, "LIVE\nNo live match right now across 35+ leagues.")
+        else:
+            lines = []
+            for m in ms[:15]:
+                line = m["home"] + " " + str(m["hs"]) + "-" + str(m["as"])
+                line = line + " " + m["away"] + " - " + m["clock"]
+                line = line + " [" + m["league"] + "]"
+                lines.append(line)
+            show_menu(chat_id, "LIVE - All Leagues\n\n" + "\n".join(lines))
+    elif t in ["/signals", "signals"]:
+        ms = []
+        for m in get_live_matches():
+            if 55 <= m["minute"] <= 80 and m["total"] <= 1:
+                ms.append(m)
+        if ms:
+            lines = []
+            for m in ms:
+                hl, hn = get_team_form(m["hid"], m["league"])
+                al, an = get_team_form(m["aid"], m["league"])
+                line = m["home"] + " " + str(m["hs"]) + "-" + str(m["as"])
+                line = line + " " + m["away"] + " " + m["clock"]
+                line = line + " - Form " + str(hl) + "/" + str(hn)
+                line = line + " vs " + str(al) + "/" + str(an)
+                lines.append(line)
+            show_menu(chat_id, "SIGNALS\n\n" + "\n".join(lines))
+        else:
+            show_menu(chat_id, "SIGNALS\nNo candidate right now.\nTest: /testsignal")
+    elif t in ["/testsignal", "/test"]:
+        if is_admin:
+            show_menu(chat_id, "TEST SIGNAL\nTest FC 0-0 Late United\nMinute: 62\nForm: 3/5 vs 2/5")
+        else:
+            show_menu(chat_id, "Admins only.")
+    elif t in ["/watchlist", "watchlist"]:
+        show_menu(chat_id, "COVERAGE\nAsia early, Europe evening, Americas night.\n35+ leagues, all day.")
+    elif t in ["/history", "history"]:
+        if not HISTORY:
+            show_menu(chat_id, "HISTORY\nNo signals yet.")
+        else:
+            wins = 0
+            losses = 0
+            for h in HISTORY:
+                if h.startswith("WIN"):
+                    wins = wins + 1
+                if h.startswith("LOSS"):
+                    losses = losses + 1
+            txt = "HISTORY - " + str(wins) + "W - " + str(losses) + "L\n\n"
+            txt = txt + "\n".join(HISTORY[-8:])
+            show_menu(chat_id, txt)
+    elif t in ["/vip", "vip"]:
+        if chat_id in VIP_USERS or is_admin:
+            show_menu(chat_id, "VIP ACCESS ACTIVE")
+        else:
+            show_menu(chat_id, "VIP only. Your ID: " + str(chat_id))
+    elif t in ["/myid", "my id"]:
+        show_menu(chat_id, "Your ID: " + str(chat_id))
+    else:
+        show_menu(chat_id, "Use buttons: Live - Signals - Watchlist - History")
+
+def get_updates(o):
+    try:
+        url = "https://api.telegram.org/bot" + BOT_TOKEN + "/getUpdates"
+        r = requests.get(url, params={"offset": o, "timeout": 30}, timeout=35)
+        return r.json().get("result", [])
+    except:
+        return []
+
+def poll_updates():
+    o = 0
+    while True:
+        try:
+            for u in get_updates(o):
+                o = u["update_id"] + 1
+                msg = u.get("message", {})
+                cid = msg.get("chat", {}).get("id")
+                txt = msg.get("text", "")
+                if cid and txt:
+                    handle_command(cid, txt)
+        except Exception as e:
+            print("POLL ERROR", e, flush=True)
+        time.sleep(1)
+
+app = Flask(__name__)
+
+@app.route("/")
+def home():
+    return "GOALAT60 V4.1 RUNNING"
+
+def keep_alive():
+    port = int(os.environ.get("PORT", 10000))
+    threading.Thread(target=lambda: app.run(host="0.0.0.0", port=port), daemon=True).start()
+
+if __name__ == "__main__":
+    print("GOALAT60 V4.1 STARTED", flush=True)
+    keep_alive()
+    threading.Thread(target=auto_checker, daemon=True).start()
+    poll_updates()
