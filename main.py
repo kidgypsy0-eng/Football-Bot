@@ -6,11 +6,12 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 API_KEY = os.environ.get("API_KEY", "") or os.environ.get("FOOTBALL_DATA_API_KEY", "")
 API_URL = "https://api.football-data.org/v4/matches"
 ADMIN_IDS = {7812534805}
+ADMIN_ID = 7812534805
 app = Flask(__name__)
 
 @app.route("/")
 def home():
-  return "GoalAt60 Bot V2.8 - Live!"
+  return "GoalAt60 Bot V2.9 - Live!"
 
 def run_web():
   port = int(os.environ.get("PORT", 10000))
@@ -22,6 +23,7 @@ LAST_API_ERROR = ""
 LAST_ALERT_SENT = "none yet"
 ALERTED = set()
 WATCHLIST = set()
+VIP_USERS = set()
 LAST_ALERT_TIME = 0
 
 def get_today_fixtures():
@@ -139,7 +141,13 @@ def get_updates_loop():
       msg = upd.get("message", {})
       text = msg.get("text", "")
       chat_id = msg.get("chat", {}).get("id")
-      if not text or not chat_id:
+      if not chat_id:
+        continue
+      if "photo" in msg:
+        send_msg(ADMIN_ID, "🧾 Payment screenshot from User ID: " + str(chat_id) + "\nCheck MPESA then approve with:\n/approve " + str(chat_id))
+        send_msg(chat_id, "✅ Screenshot received! Admin will verify your MPESA and approve you soon.")
+        continue
+      if not text:
         continue
       handle_command(chat_id, text)
 
@@ -151,6 +159,14 @@ def handle_command(chat_id, text):
     cmd = "/unwatch"
   elif "watchlist" in t:
     cmd = "/watchlist"
+  elif "vipusers" in t:
+    cmd = "/vipusers"
+  elif "approve" in t:
+    cmd = "/approve"
+  elif "removevip" in t:
+    cmd = "/removevip"
+  elif "myid" in t:
+    cmd = "/myid"
   elif "vip" in t:
     cmd = "/vip"
   elif "help" in t:
@@ -170,6 +186,8 @@ def handle_command(chat_id, text):
     msg = msg + "\n👑 VIP - Get Premium access"
     msg = msg + "\n❓ Help - Help"
     send_msg(chat_id, msg)
+  elif cmd == "/myid":
+    send_msg(chat_id, "Your ID is: " + str(chat_id) + "\nSend this ID to admin if needed.")
   elif cmd == "/help":
     msg = "🔍 Live Signals - Live signals"
     msg = msg + "\n✅ Watchlist - Auto alerts ON"
@@ -202,6 +220,9 @@ def handle_command(chat_id, text):
     WATCHLIST.discard(chat_id)
     send_msg(chat_id, "❌ Removed from Watchlist.")
   elif cmd == "/vip":
+    if chat_id in VIP_USERS:
+      send_msg(chat_id, "👑 You are already VIP! You get all signals.")
+      return
     msg = "<b>👑 GoalAt60 PREMIUM</b>"
     msg = msg + "\n\n✅ All Live 2H signals"
     msg = msg + "\n✅ Auto alerts instantly"
@@ -209,18 +230,59 @@ def handle_command(chat_id, text):
     msg = msg + "\n\n💰 <b>Pay via MPESA:</b>"
     msg = msg + "\n📱 <b>+25499965646</b>"
     msg = msg + "\nName: GoalAt60"
-    msg = msg + "\n\n🧾 After paying, send screenshot here."
+    msg = msg + "\n\n🧾 After paying, SEND SCREENSHOT HERE in this chat."
+    msg = msg + "\n\nYour ID: " + str(chat_id)
     msg = msg + "\n\n👑 Admin: @Agentt001x"
+    send_msg(chat_id, msg)
+  elif cmd == "/approve":
+    if not is_admin:
+      send_msg(chat_id, "🚫 Admin only.")
+      return
+    parts = text.strip().split()
+    if len(parts) < 2:
+      send_msg(chat_id, "Use: /approve 123456789")
+      return
+    target = parts[1]
+    if not target.isdigit():
+      send_msg(chat_id, "ID must be numbers. Use: /approve 123456789")
+      return
+    target_id = int(target)
+    VIP_USERS.add(target_id)
+    WATCHLIST.add(target_id)
+    send_msg(chat_id, "✅ Approved " + target + " as VIP.")
+    send_msg(target_id, "🎉 ✅ <b>You are now VIP!</b>\n\nWelcome to GoalAt60 PREMIUM. You will now get all VIP signals.")
+  elif cmd == "/removevip":
+    if not is_admin:
+      send_msg(chat_id, "🚫 Admin only.")
+      return
+    parts = text.strip().split()
+    if len(parts) < 2:
+      send_msg(chat_id, "Use: /removevip 123456789")
+      return
+    target_id = int(parts[1])
+    VIP_USERS.discard(target_id)
+    send_msg(chat_id, "❌ Removed " + parts[1] + " from VIP.")
+    send_msg(target_id, "❌ Your VIP has expired. Tap 👑 VIP to renew.")
+  elif cmd == "/vipusers":
+    if not is_admin:
+      send_msg(chat_id, "🚫 Admin only.")
+      return
+    if len(VIP_USERS) == 0:
+      send_msg(chat_id, "No VIP users yet.")
+      return
+    msg = "👑 VIP Users (" + str(len(VIP_USERS)) + "):"
+    for uid in list(VIP_USERS):
+      msg = msg + "\n- " + str(uid)
     send_msg(chat_id, msg)
   elif cmd == "/debug":
     if not is_admin:
       send_msg(chat_id, "🚫 Admin only.")
       return
-    msg = "<b>🔧 DEBUG V2.8</b>"
+    msg = "<b>🔧 DEBUG V2.9</b>"
     msg = msg + "\n\nTime: " + datetime.now().strftime("%H:%M:%S")
     msg = msg + "\nAPI Last: " + str(LAST_API_DEBUG)
-    msg = msg + "\nAPI Error: " + str(LAST_API_ERROR or "none")
     msg = msg + "\nWatchlist: " + str(len(WATCHLIST)) + " users"
+    msg = msg + "\nVIP: " + str(len(VIP_USERS)) + " users"
     msg = msg + "\nAlerted IDs: " + str(len(ALERTED))
     msg = msg + "\nLast Alert: " + str(LAST_ALERT_SENT)
     send_msg(chat_id, msg)
@@ -236,6 +298,6 @@ threading.Thread(target=auto_alert_loop, daemon=True).start()
 threading.Thread(target=get_updates_loop, daemon=True).start()
 
 if __name__ == "__main__":
-  print("GOALAT60 V2.8 MAIN STARTED", flush=True)
+  print("GOALAT60 V2.9 MAIN STARTED", flush=True)
   while True:
     time.sleep(3600)
