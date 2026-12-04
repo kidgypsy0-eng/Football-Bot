@@ -44,3 +44,209 @@ LEAGUES = [
 KEYBOARD = {
     "keyboard": [
        
+        [{"text": "Live"}, {"text": "Signals"}],
+        [{"text": "Watchlist"}, {"text": "History"}],
+        [{"text": "VIP"}, {"text": "My ID"}]
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True
+}
+
+def send_msg(chat_id, text, reply_markup=None):
+    try:
+        p = {"chat_id": chat_id, "text": text}
+        if reply_markup:
+            p["reply_markup"] = reply_markup
+        requests.post(
+            "https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage",
+            json=p, timeout=10
+        )
+    except Exception as e:
+        print("SEND ERROR", e, flush=True)
+
+def show_menu(chat_id, text):
+    send_msg(chat_id, text, reply_markup=KEYBOARD)
+
+def fetch_league(league):
+    try:
+        url = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
+        url = url + league + "/scoreboard"
+        r = requests.get(url, timeout=10)
+        return r.json().get("events", [])
+    except:
+        return []
+
+def get_team_form(team_id, league):
+    if team_id in FORM_CACHE:
+        return FORM_CACHE[team_id]
+    try:
+        url = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
+        url = url + league + "/teams/" + str(team_id) + "/schedule"
+        r = requests.get(url, timeout=10)
+        events = r.json().get("events", [])[:8]
+        late = 0
+        checked = 0
+        for ev in events:
+            comp = ev.get("competitions", [{}])[0]
+            details = comp.get("details", [])
+            has_late = False
+            for d in details:
+                try:
+                    clk_txt = str(d.get("clock", {}).get("displayValue", "0"))
+                    clk_txt = clk_txt.replace("'", "").replace("+", "")
+                    clk = int(clk_txt.split()[0])
+                    tid = str(d.get("team", {}).get("id"))
+                    if clk >= 60 and tid == str(team_id):
+                        has_late = True
+                except:
+                    pass
+            state = ev.get("status", {}).get("type", {}).get("state")
+            if state == "post":
+                checked = checked + 1
+                if has_late:
+                    late = late + 1
+        res = (late, checked)
+        FORM_CACHE[team_id] = res
+        return res
+    except:
+        return (0, 0)
+
+def get_live_matches():
+    matches = []
+    for league in LEAGUES:
+        for ev in fetch_league(league):
+            st = ev.get("status", {}).get("type", {})
+            if st.get("state") != "in":
+                continue
+            clock = ev.get("status", {}).get("displayClock", "0")
+            try:
+                minute = int(str(clock).replace("'", "").replace("+", "").split()[0])
+            except:
+                minute = 0
+            comps = ev.get("competitions", [{}])[0].get("competitors", [])
+            if len(comps) < 2:
+                continue
+            h = comps[0]
+            a = comps[1]
+            hn = h.get("team", {}).get("displayName", "?")
+            an = a.get("team", {}).get("displayName", "?")
+            hid = h.get("team", {}).get("id")
+            aid = a.get("team", {}).get("id")
+            hs = int(h.get("score", 0) or 0)
+            ass = int(a.get("score", 0) or 0)
+            m = {}
+            m["id"] = ev.get("id")
+            m["league"] = league
+            m["home"] = hn
+            m["away"] = an
+            m["hid"] = hid
+            m["aid"] = aid
+            m["hs"] = hs
+            m["as"] = ass
+            m["minute"] = minute
+            m["clock"] = clock
+            m["total"] = hs + ass
+            matches.append(m)
+    return matches
+
+def check_signals():
+    for m in get_live_matches():
+        minute = m["minute"]
+        total = m["total"]
+        mid = m["id"]
+        if minute < 60 or minute > 80:
+            continue
+        if total > 1 or mid in SENT_SIGNALS:
+            continue
+        hl, hn = get_team_form(m["hid"], m["league"])
+        al, an = get_team_form(m["aid"], m["league"])
+        if not (hl >= 2 or al >= 2):
+            continue
+        SENT_SIGNALS.add(mid)
+        save_json("sent.json", list(SENT_SIGNALS))
+        home = m["home"]
+        away = m["away"]
+        hs = str(m["hs"])
+        ass = str(m["as"])
+        clock = m["clock"]
+        league = m["league"]
+        msg = "GOAL AT 60 SIGNAL\n\n"
+        msg = msg + home + " " + hs + " - " + ass + " " + away + "\n"
+        msg = msg + "Minute: " + clock + " | " + league + "\n\n"
+        msg = msg + "FORM:\n"
+        msg = msg + home + ": Late in " + str(hl) + "/" + str(hn) + "\n"
+        msg = msg + away + ": Late in " + str(al) + "/" + str(an) + "\n\n"
+        msg = msg + "Strategy: Over 0.5 Goals"
+        HISTORY.append("Pending " + home + " vs " + away)
+        save_json("history.json", HISTORY)
+        p = {}
+        p["id"] = mid
+        p["league"] = league
+        p["home"] = home
+        p["away"] = away
+        p["at_total"] = total
+        p["at_score"] = hs + "-" + ass
+        PENDING.append(p)
+        save_json("pending.json", PENDING)
+        for uid in list(VIP_USERS) + ADMIN_IDS:
+            send_msg(uid, msg, reply_markup=KEYBOARD)
+
+def check_results():
+    if not PENDING:
+        return
+    still = []
+    for p in PENDING:
+        found = False
+        done = False
+        for ev in fetch_league(p["league"]):
+            if str(ev.get("id")) != str(p["id"]):
+                continue
+            found = True
+            state = ev.get("status", {}).get("type", {}).get("state")
+            if state != "post":
+                still.append(p)
+                done = True
+                break
+            comps = ev.get("competitions", [{}])[0].get("competitors", [])
+            hs = int(comps[0].get("score", 0) or 0)
+            ass = int(comps[1].get("score", 0) or 0)
+            final_total = hs + ass
+            won = final_total > p["at_total"]
+            if won:
+                result = "WIN"
+            else:
+                result = "LOSS"
+            line = result + " " + p["home"] + " vs " + p["away"]
+            line = line + " - Signal " + p["at_score"]
+            line = line + " -> Final " + str(hs) + "-" + str(ass)
+            replaced = False
+            for i, h in enumerate(HISTORY):
+                if p["home"] in h and "Pending" in h:
+                    HISTORY[i] = line
+                    replaced = True
+                    break
+            if not replaced:
+                HISTORY.append(line)
+            save_json("history.json", HISTORY)
+            res_msg = result + "\n\n"
+            res_msg = res_msg + p["home"] + " " + str(hs)
+            res_msg = res_msg + " - " + str(ass) + " " + p["away"] + "\n"
+            res_msg = res_msg + "Signal was " + p["at_score"]
+            for uid in list(VIP_USERS) + ADMIN_IDS:
+                send_msg(uid, res_msg, reply_markup=KEYBOARD)
+            done = True
+            break
+        if not found and not done:
+            still.append(p)
+    PENDING.clear()
+    PENDING.extend(still)
+    save_json("pending.json", PENDING)
+
+def auto_checker():
+    while True:
+        try:
+            check_signals()
+            check_results()
+        except Exception as e:
+            print("AUTO ERROR", e, flush=True)
+        time.sleep(60)
