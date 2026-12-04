@@ -5,9 +5,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from flask import Flask
 
-# ============ CONFIG - NO SECRETS IN CODE ============
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
-# Use football-data.org key here. In Render, set API_KEY = your football-data.org key
 API_KEY = os.environ.get("API_KEY", "") or os.environ.get("FOOTBALL_DATA_API_KEY", "")
 API_URL = "https://api.football-data.org/v4/matches"
 ADMIN_IDS = {7812534805}
@@ -15,7 +13,7 @@ ADMIN_IDS = {7812534805}
 app = Flask(__name__)
 @app.route("/")
 def home():
-    return "GoalAt60 Bot V2.5 - Football-Data.org - Live!"
+    return "GoalAt60 Bot V2.6 - Football-Data.org - Live!"
 
 def run_web():
     port = int(os.environ.get("PORT", 10000))
@@ -23,7 +21,6 @@ def run_web():
 
 threading.Thread(target=run_web, daemon=True).start()
 
-# ============ STATE ============
 LAST_API_DEBUG = {"time": "never", "status": "not called yet", "fixtures": 0, "errors": ""}
 LAST_API_ERROR = ""
 LAST_ALERT_SENT = "none yet"
@@ -31,14 +28,10 @@ ALERTED = set()
 WATCHLIST = set()
 LAST_ALERT_TIME = 0
 
-# ============ API ============
 def get_today_fixtures():
     global LAST_API_DEBUG, LAST_API_ERROR
     headers = {"X-Auth-Token": API_KEY}
-    attempts = [
-        {"status": "LIVE"},
-        {"status": "IN_PLAY,PAUSED,LIVE"},
-    ]
+    attempts = [{"status": "LIVE"}, {"status": "IN_PLAY,PAUSED,LIVE"}]
     for i, params in enumerate(attempts):
         try:
             r = requests.get(API_URL, headers=headers, params=params, timeout=20)
@@ -61,7 +54,6 @@ def get_today_fixtures():
             print(f"API TRY {i+1} FAIL: {e}", flush=True)
     return []
 
-# ============ PERMANENT BUTTONS ============
 KEYBOARD = {
     "keyboard": [
         [{"text": "🔍 Live Signals"}, {"text": "✅ Watchlist"}],
@@ -79,7 +71,6 @@ def send_msg(chat_id, text):
     except Exception as e:
         print(f"SEND FAIL: {e}", flush=True)
 
-# ============ LOGIC ============
 def get_elapsed(f):
     m = f.get("minute")
     if m:
@@ -151,7 +142,6 @@ def format_alert(a):
 ⚠️ Bet responsibly. Stake small.
 - GoalAt60"""
 
-# ============ LOOPS ============
 def auto_alert_loop():
     global LAST_ALERT_TIME, LAST_ALERT_SENT
     print("AUTO ALERT LOOP STARTED", flush=True)
@@ -227,9 +217,13 @@ def handle_command(chat_id, text):
 👑 VIP - Get Premium access
 ❓ Help - Help""")
     elif cmd == "/help":
-        send_msg(chat_id, "🔍 Live Signals - Live signals\n✅ Watchlist - Auto alerts ON\n❌ Unwatch - Auto alerts OFF\n👑 VIP - Premium\nOr just tap the buttons below 👇")
+        send_msg(chat_id, """🔍 Live Signals - Live signals
+✅ Watchlist - Auto alerts ON
+❌ Unwatch - Auto alerts OFF
+👑 VIP - Premium
+Or just tap the buttons below 👇""")
     elif cmd == "/live":
-        send_msg(chat_id, "🔍 Scanning live matches... please wait 10s")
+        send_msg(chat_id, """🔍 Scanning live matches... please wait 10s""")
         fixtures = get_today_fixtures()
         found = []
         for f in fixtures:
@@ -237,13 +231,7 @@ def handle_command(chat_id, text):
             if a:
                 found.append(a)
         if not found:
-            send_msg(chat_id, f"😔 No strong 2H signals right now.\n\nScanned: {len(fixtures)} fixtures\nAPI: {LAST_API_DEBUG}")
-        else:
-            for a in found[:5]:
-                send_msg(chat_id, format_alert(a))
-    elif cmd == "/watchlist":
-        WATCHLIST.add(chat_id)
-        send_msg(chat_id, "✅ <b>You're on Watchlist!</b>\n\nYou'll get auto alerts every 15 mins when a strong 2H signal appears.")
-    elif cmd == "/unwatch":
-        WATCHLIST.discard(chat_id)
-        send_msg(chat_id, "❌ Removed from Watchlist
+            send_msg(chat_id, f"""😔 No strong 2H signals right now.
+
+Scanned: {len(fixtures)} fixtures
+API: {
