@@ -185,7 +185,7 @@ def handle_command(chat_id, text):
     cmd = t
   cmd = cmd.strip().lower()
   is_admin = chat_id in ADMIN_IDS
-    if cmd == "/start":
+  if cmd == "/start":
     msg = "Welcome to GoalAt60! Use buttons below."
     send_msg(chat_id, msg)
   elif cmd == "/myid":
