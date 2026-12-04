@@ -250,11 +250,11 @@ def auto_checker():
         except Exception as e:
             print("AUTO ERROR", e, flush=True)
         time.sleep(60)
-        def handle_command(chat_id, text):
-    parts = text.strip().split()
-    t = text.strip().lower()
-    cmd = parts[0].lower() if parts else ""
-    is_admin = chat_id in ADMIN_IDS
+def handle_command(chat_id, text):
+        parts = text.strip().split()
+        t = text.strip().lower()
+        cmd = parts[0].lower() if parts else ""
+        is_admin = chat_id in ADMIN_IDS
 
     if cmd == "/approve" and is_admin:
         if len(parts) < 2:
