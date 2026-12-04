@@ -13,7 +13,7 @@ ADMIN_IDS = {7812534805}
 app = Flask(__name__)
 @app.route("/")
 def home():
-    return "GoalAt60 Bot V2.6 - Football-Data.org - Live!"
+    return "GoalAt60 Bot V2.7 - Football-Data.org - Live!"
 
 def run_web():
     port = int(os.environ.get("PORT", 10000))
@@ -21,7 +21,7 @@ def run_web():
 
 threading.Thread(target=run_web, daemon=True).start()
 
-LAST_API_DEBUG = {"time": "never", "status": "not called yet", "fixtures": 0, "errors": ""}
+LAST_API_DEBUG = "not called yet"
 LAST_API_ERROR = ""
 LAST_ALERT_SENT = "none yet"
 ALERTED = set()
@@ -39,19 +39,19 @@ def get_today_fixtures():
             results = len(data.get("matches", []))
             fixtures = data.get("matches", [])
             errors = data.get("message", "")
-            LAST_API_DEBUG = {"time": datetime.now().strftime("%H:%M:%S"), "status": r.status_code, "fixtures": results, "errors": str(errors)[:300]}
+            LAST_API_DEBUG = "time=" + datetime.now().strftime("%H:%M:%S") + " status=" + str(r.status_code) + " fixtures=" + str(results) + " errors=" + str(errors)[:200]
             if errors:
-                LAST_API_ERROR = str(errors)[:300]
+                LAST_API_ERROR = str(errors)[:200]
             if results > 0:
-                print(f"API TRY {i+1}: OK: {results} fixtures", flush=True)
+                print("API TRY OK: " + str(results) + " fixtures", flush=True)
                 return fixtures
-            print(f"API TRY {i+1}: OK but 0 fixtures, status={r.status_code}", flush=True)
+            print("API TRY OK but 0 fixtures", flush=True)
             if r.status_code == 200:
                 return []
         except Exception as e:
-            LAST_API_DEBUG = {"time": datetime.now().strftime("%H:%M:%S"), "status": "EXCEPTION", "fixtures": 0, "errors": str(e)[:300]}
-            LAST_API_ERROR = str(e)[:300]
-            print(f"API TRY {i+1} FAIL: {e}", flush=True)
+            LAST_API_DEBUG = "EXCEPTION: " + str(e)[:200]
+            LAST_API_ERROR = str(e)[:200]
+            print("API TRY FAIL: " + str(e), flush=True)
     return []
 
 KEYBOARD = {
@@ -67,9 +67,9 @@ KEYBOARD = {
 
 def send_msg(chat_id, text):
     try:
-        requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": text, "parse_mode": "HTML", "reply_markup": KEYBOARD}, timeout=15)
+        requests.post("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", json={"chat_id": chat_id, "text": text, "parse_mode": "HTML", "reply_markup": KEYBOARD}, timeout=15)
     except Exception as e:
-        print(f"SEND FAIL: {e}", flush=True)
+        print("SEND FAIL: " + str(e), flush=True)
 
 def get_elapsed(f):
     m = f.get("minute")
@@ -85,153 +85,3 @@ def get_elapsed(f):
             diff -= 15
         return int(max(0, min(90, diff)))
     except:
-        return 0
-
-def analyze_fixture(f):
-    try:
-        league = f.get("competition", {}).get("name", "League")
-        home = f.get("homeTeam", {}).get("name", "?")
-        away = f.get("awayTeam", {}).get("name", "?")
-        status = f.get("status", "")
-        if status not in ["LIVE", "IN_PLAY", "PAUSED"]:
-            return None
-        elapsed = get_elapsed(f)
-        score = f.get("score", {}).get("fullTime", {}) or {}
-        hg = score.get("home", 0) or 0
-        ag = score.get("away", 0) or 0
-        total = hg + ag
-        if elapsed < 45 or elapsed > 85:
-            return None
-        if total >= 2:
-            return None
-        confidence = 0
-        reasons = []
-        if total == 0:
-            confidence += 55
-            reasons.append("0-0 deadlock")
-        elif total == 1:
-            confidence += 45
-            reasons.append("Only 1 goal so far")
-        if elapsed >= 60:
-            confidence += 20
-            reasons.append(f"{elapsed}' pressure building")
-        if elapsed >= 70:
-            confidence += 10
-            reasons.append("Late push")
-        if any(x in league for x in ["Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1", "Champions League", "Europa League", "Championship", "Eredivisie", "Primeira Liga"]):
-            confidence += 10
-            reasons.append("Top league quality")
-        if confidence >= 65:
-            return {"league": league, "home": home, "away": away, "score": f"{hg}-{ag}", "elapsed": elapsed, "conf": confidence, "fid": f.get("id"), "reasons": reasons}
-        return None
-    except Exception as e:
-        print(f"ANALYZE FAIL: {e}", flush=True)
-        return None
-
-def format_alert(a):
-    return f"""<b>🚨 LIVE 2H SIGNAL</b> 🚨
-
-🏆 {a['league']}
-⚽ {a['home']} vs {a['away']}
-📊 Score: {a['score']} | ⏱️ {a['elapsed']}'
-🎯 <b>Pick: Over 0.5 Goals 2H</b>
-🔥 Confidence: {a['conf']}%
-
-💡 Why: {', '.join(a['reasons'])}
-
-⚠️ Bet responsibly. Stake small.
-- GoalAt60"""
-
-def auto_alert_loop():
-    global LAST_ALERT_TIME, LAST_ALERT_SENT
-    print("AUTO ALERT LOOP STARTED", flush=True)
-    while True:
-        try:
-            if time.time() - LAST_ALERT_TIME < 900:
-                time.sleep(60)
-                continue
-            fixtures = get_today_fixtures()
-            found = 0
-            for f in fixtures:
-                a = analyze_fixture(f)
-                if a and a["fid"] not in ALERTED:
-                    ALERTED.add(a["fid"])
-                    found += 1
-                    for uid in list(WATCHLIST):
-                        send_msg(uid, format_alert(a))
-                    LAST_ALERT_SENT = f"{a['home']} vs {a['away']} at {datetime.now().strftime('%H:%M')}"
-                    LAST_ALERT_TIME = time.time()
-                    break
-            if found == 0:
-                print(f"SCAN DONE: {len(fixtures)} fixtures, 0 signals", flush=True)
-            time.sleep(300)
-        except Exception as e:
-            print(f"LOOP FAIL: {e}", flush=True)
-            time.sleep(60)
-
-def get_updates_loop():
-    print("TELEGRAM POLLING STARTED", flush=True)
-    offset = 0
-    while True:
-        try:
-            r = requests.get(f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates", params={"offset": offset, "timeout": 30}, timeout=35)
-            data = r.json()
-            for upd in data.get("result", []):
-                offset = upd["update_id"] + 1
-                msg = upd.get("message", {})
-                text = msg.get("text", "")
-                chat_id = msg.get("chat", {}).get("id")
-                if not text or not chat_id:
-                    continue
-                handle_command(chat_id, text)
-        except Exception as e:
-            print(f"POLLING FAIL: {e}", flush=True)
-            time.sleep(5)
-
-def handle_command(chat_id, text):
-    t = text.strip().lower()
-    if "live" in t:
-        cmd = "/live"
-    elif "unwatch" in t:
-        cmd = "/unwatch"
-    elif "watchlist" in t:
-        cmd = "/watchlist"
-    elif "vip" in t:
-        cmd = "/vip"
-    elif "help" in t:
-        cmd = "/help"
-    else:
-        cmd = t
-    cmd = cmd.strip().lower()
-    is_admin = chat_id in ADMIN_IDS
-    if cmd == "/start":
-        send_msg(chat_id, """<b>👋 Welcome to GoalAt60!</b>
-
-🎯 I find LIVE 2H Over 0.5 Goals signals.
-⚽ Goal at 60' = profit. We hunt goals after 60 mins.
-
-<b>Use the buttons below:</b>
-🔍 Live Signals - Check live signals now
-✅ Watchlist - Get auto alerts (every 15 min)
-❌ Unwatch - Stop alerts
-👑 VIP - Get Premium access
-❓ Help - Help""")
-    elif cmd == "/help":
-        send_msg(chat_id, """🔍 Live Signals - Live signals
-✅ Watchlist - Auto alerts ON
-❌ Unwatch - Auto alerts OFF
-👑 VIP - Premium
-Or just tap the buttons below 👇""")
-    elif cmd == "/live":
-        send_msg(chat_id, """🔍 Scanning live matches... please wait 10s""")
-        fixtures = get_today_fixtures()
-        found = []
-        for f in fixtures:
-            a = analyze_fixture(f)
-            if a:
-                found.append(a)
-        if not found:
-            send_msg(chat_id, f"""😔 No strong 2H signals right now.
-
-Scanned: {len(fixtures)} fixtures
-API: {
