@@ -137,7 +137,7 @@ def fmt(m):
         return f"✅ FT | {m['comp']}\n{m['home']} {score} {m['away']}\n🕐 {m['date']} | ID: {m['id']}"
     return f"📅 {m['comp']}\n{m['home']} vs {m['away']}\n🕐 {m['date']} | ID: {m['id']}"
 
-def menu():
+
    def menu():
     kb = [
         [InlineKeyboardButton("⚽ Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")],
@@ -147,14 +147,7 @@ def menu():
     ]
     return InlineKeyboardMarkup(kb)
 def main_keyboard():
-    def main_keyboard():
-    kb = [
-        [KeyboardButton("⚽ Today"), KeyboardButton("🔴 Live")],
-        [KeyboardButton("⏭️ Tomorrow"), KeyboardButton("🏆 Leagues")],
-        [KeyboardButton("👑 VIP"), KeyboardButton("🧠 Strategy")],
-        [KeyboardButton("💳 Pay"), KeyboardButton("❓ Help")]
-    ]
-    return ReplyKeyboardMarkup(kb, resize_keyboard=True)
+    def main_keyboard(): return ReplyKeyboardMarkup([[KeyboardButton("⚽ Today"), KeyboardButton("🔴 Live")], [KeyboardButton("⏭️ Tomorrow"), KeyboardButton("🏆 Leagues")], [KeyboardButton("👑 VIP"), KeyboardButton("🧠 Strategy")], [KeyboardButton("💳 Pay"), KeyboardButton("❓ Help")]], resize_keyboard=True)
 def leagues_text():
     t = "🏆 Europe (football-data.org)\n" + "\n".join(f"{k} - {v}" for k, v in FD_LEAGUES.items())
     t += "\n\n🌍 World (TheSportsDB - free)\n" + "\n".join(f"{k} - {v[0]}" for k, v in TSDB_LEAGUES.items())
