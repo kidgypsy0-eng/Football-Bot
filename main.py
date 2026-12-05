@@ -490,8 +490,27 @@ If 60' bet wins, you can let ladder run or cash out - your choice.
             await send_alert(context.bot, text)
 async def handle_menu_text(update, context):
     text = update.message.text or ""
-    if "Today" in text or "Live" in text:
-        await debug(update, context)
+    today = datetime.now(timezone.utc).date()
+
+    if "Today" in text:
+        ms = fd_matches(str(today), str(today)) + tsdb_day(str(today))
+        txt = "📅 Today's Matches\n\n" + "\n\n".join(fmt(m) for m in ms[:30]) if ms else "No matches today."
+        await update.message.reply_text(txt, reply_markup=menu())
+        return
+    if "Tomorrow" in text:
+        t = today + timedelta(days=1)
+        ms = fd_matches(str(t), str(t)) + tsdb_day(str(t))
+        txt = "📅 Tomorrow\n\n" + "\n\n".join(fmt(m) for m in ms[:30]) if ms else "No matches tomorrow."
+        await update.message.reply_text(txt, reply_markup=menu())
+        return
+    if "Live" in text:
+        ms = fd_matches(str(today - timedelta(days=1)), str(today + timedelta(days=1)), status="LIVE")
+        if not ms:
+            ms = fd_matches(str(today - timedelta(days=1)), str(today + timedelta(days=1)), status="IN_PLAY")
+        ms = ms + tsdb_live()
+        txt = "🔴 Live\n\n" + "\n\n".join(fmt(m) for m in ms[:30]) if ms else "No live matches right now."
+        await update.message.reply_text(txt, reply_markup=menu())
+        return
     elif "Leagues" in text:
         await league_cmd(update, context)
     elif "VIP" in text:
@@ -503,7 +522,7 @@ async def handle_menu_text(update, context):
     elif "Help" in text:
         await help_cmd(update, context)
     elif "Settings" in text or "Profile" in text or "My ID" in text:
-        await myid(update, context)
+        await myid_cmd(update, context)
     else:
         await start(update, context)
 # ---------- MAIN ----------
