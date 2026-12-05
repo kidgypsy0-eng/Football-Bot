@@ -482,6 +482,7 @@ async def check_second_half_alerts(context):
            continue
            pending_60.pop(m["id"], None)
            alerted_60.add(m["id"])
+           text = f"""
 🏆 {comp}
 {home} vs {away}
 Score: *{score_str}* (HT: {ht_str} - No 2nd half goal yet)
