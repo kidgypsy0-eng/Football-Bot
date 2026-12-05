@@ -81,10 +81,18 @@ def fd_get(path, params=None):
         return
         # ---------- Fetchers ----------
 def fd_matches(date_from, date_to, status=None):
-    params = {"competitions": FD_CODES, "dateFrom": date_from, "dateTo": date_to}
-    if status: params["status"] = status
-    data = fd_get("/matches", params)
-    return [norm_fd(m) for m in (data or {}).get("matches", [])]
+    out = []
+    for code in FD_CODES.split(","):
+        code = code.strip()
+        if not code:
+            continue
+        params = {"competitions": code, "dateFrom": str(date_from), "dateTo": str(date_to)}
+        if status:
+            params["status"] = status
+        data = fd_get("/matches", params)
+        if data:
+            out.extend(data.get("matches", []))
+    return out
 def tsdb_get(path, params=None):
     try:
         r = requests.get(f"https://www.thesportsdb.com/api/v1/json/3{path}", params=params, timeout=15)
