@@ -487,7 +487,24 @@ If 60' bet wins, you can let ladder run or cash out - your choice.
 
 18+ | Bet responsibly."""
             await send_alert(context.bot, text)
-
+async def handle_menu_text(update, context):
+    text = update.message.text or ""
+    if "Today" in text or "Live" in text:
+        await debug(update, context)
+    elif "Leagues" in text:
+        await league_cmd(update, context)
+    elif "VIP" in text:
+        await vip_cmd(update, context)
+    elif "Strategy" in text:
+        await strategy_cmd(update, context)
+    elif "Pay" in text:
+        await pay_cmd(update, context)
+    elif "Help" in text:
+        await help_cmd(update, context)
+    elif "Settings" in text or "Profile" in text or "My ID" in text:
+        await myid(update, context)
+    else:
+        await start(update, context)
 # ---------- MAIN ----------
 if __name__ == "__main__":
     app = ApplicationBuilder().token(BOT_TOKEN).build()
@@ -501,6 +518,7 @@ if __name__ == "__main__":
     app.add_handler(CommandHandler("pay", pay_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(handle))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_text))
     job_queue = app.job_queue
     job_queue.run_repeating(check_second_half_alerts, interval=CHECK_EVERY_SECONDS, first=10)
     print("Bot running + 2nd Half Alert checker ON + Ladder ON...")
