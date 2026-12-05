@@ -460,7 +460,6 @@ async def check_second_half_alerts(context):
         ft = (full.get("score", {}) or {}).get("fullTime", {}) or {}
         cur_home, cur_away = ft.get("home"), ft.get("away")
         if ht_home != cur_home or ht_away != cur_away:
-        # Goal happened - clear any pending confirm, no alert
         pending_60.pop(m["id"], None)
         continue
         
