@@ -86,7 +86,14 @@ def fd_matches(date_from, date_to, status=None):
     if status: params["status"] = status
     data = fd_get("/matches", params)
     return [norm_fd(m) for m in (data or {}).get("matches", [])]
-
+def tsdb_get(path, params=None):
+    try:
+        r = requests.get(f"https://www.thesportsdb.com/api/v1/json/3{path}", params=params, timeout=15)
+        if r.ok:
+            return r.json() or {}
+        return {}
+    except Exception:
+        return {}
 def tsdb_day(date_str):
     data = tsdb_get("/eventsday.php", {"d": date_str, "s": "Soccer"})
     events = (data or {}).get("events") or []
@@ -131,23 +138,23 @@ def fmt(m):
     return f"📅 {m['comp']}\n{m['home']} vs {m['away']}\n🕐 {m['date']} | ID: {m['id']}"
 
 def menu():
+   def menu():
     kb = [
-        [InlineKeyboardButton("📅 Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")],
-        [InlineKeyboardButton("📆 Tomorrow", callback_data="tomorrow"), InlineKeyboardButton("🏆 Leagues", callback_data="leagues")],
-        [InlineKeyboardButton("⭐ VIP - Join", callback_data="vip"), InlineKeyboardButton("📊 Strategy", callback_data="strategy")],
-        [InlineKeyboardButton("💳 Pay / Activate", callback_data="pay"), InlineKeyboardButton("❓ Help", callback_data="help")],
+        [InlineKeyboardButton("⚽ Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")],
+        [InlineKeyboardButton("⏭️ Tomorrow", callback_data="tomorrow"), InlineKeyboardButton("🏆 Leagues", callback_data="leagues")],
+        [InlineKeyboardButton("👑 VIP - Join", callback_data="vip"), InlineKeyboardButton("🧠 Strategy", callback_data="strategy")],
+        [InlineKeyboardButton("💳 Pay / Activate", callback_data="pay"), InlineKeyboardButton("❓ Help", callback_data="help")]
     ]
     return InlineKeyboardMarkup(kb)
-
 def main_keyboard():
+    def main_keyboard():
     kb = [
-        [KeyboardButton("📅 Today"), KeyboardButton("🔴 Live")],
-        [KeyboardButton("📆 Tomorrow"), KeyboardButton("🏆 Leagues")],
-        [KeyboardButton("⭐ VIP"), KeyboardButton("📊 Strategy")],
-        [KeyboardButton("💳 Pay"), KeyboardButton("❓ Help")],
+        [KeyboardButton("⚽ Today"), KeyboardButton("🔴 Live")],
+        [KeyboardButton("⏭️ Tomorrow"), KeyboardButton("🏆 Leagues")],
+        [KeyboardButton("👑 VIP"), KeyboardButton("🧠 Strategy")],
+        [KeyboardButton("💳 Pay"), KeyboardButton("❓ Help")]
     ]
-    return ReplyKeyboardMarkup(kb, resize_keyboard=True, one_time_keyboard=False)
-
+    return ReplyKeyboardMarkup(kb, resize_keyboard=True)
 def leagues_text():
     t = "🏆 Europe (football-data.org)\n" + "\n".join(f"{k} - {v}" for k, v in FD_LEAGUES.items())
     t += "\n\n🌍 World (TheSportsDB - free)\n" + "\n".join(f"{k} - {v[0]}" for k, v in TSDB_LEAGUES.items())
