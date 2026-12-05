@@ -161,7 +161,7 @@ def norm_fd(m):
         "minute": "",
         "time": (m.get("utcDate") or "")[11:16],
     }
-    }
+    
 def fmt(m): return f"{m['home']} {m['hs']}-{m['as']} {m['away']} ⏱️ {m['minute']}’" if m["status"] == "LIVE" else f"{m['home']} {m['hs']}-{m['as']} {m['away']} ✅ FT" if m["status"] == "FT" else f"{m['home']} vs {m['away']} 🕐 {m['time']}"
 def menu(): return InlineKeyboardMarkup([[InlineKeyboardButton("⚽ Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")], [InlineKeyboardButton("⏭️ Tomorrow", callback_data="tomorrow"), InlineKeyboardButton("🏆 Leagues", callback_data="leagues")], [InlineKeyboardButton("👑 VIP - Join", callback_data="vip"), InlineKeyboardButton("🧠 Strategy", callback_data="strategy")], [InlineKeyboardButton("💳 Pay / Activate", callback_data="pay"), InlineKeyboardButton("❓ Help", callback_data="help")]])
 def main_keyboard():
