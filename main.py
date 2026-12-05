@@ -459,9 +459,7 @@ async def check_second_half_alerts(context):
         ht_home, ht_away = ht.get("home"), ht.get("away")
         ft = (full.get("score", {}) or {}).get("fullTime", {}) or {}
         cur_home, cur_away = ft.get("home"), ft.get("away")
-        if ht_home != cur_home or ht_away != cur_away:
-        pending_60.pop(m["id"], None)
-        continue
+        if ht_home != cur_home or ht_away != cur_away: pending_60.pop(m["id"], None); continue
         
         minute = estimate_minute(full.get("utcDate", ""))
         total = cur_home + cur_away
