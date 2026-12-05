@@ -464,8 +464,8 @@ async def check_second_half_alerts(context):
         minute = estimate_minute(full.get("utcDate", ""))
         total = cur_home + cur_away
         bet, min_odds, max_odds, stake = get_bet_info(total)
-        if not bet:
-            continue
+        if not bet: continue
+            
         comp = full.get("competition", {}).get("name", "")
         home = full.get("homeTeam", {}).get("name", "?")
         away = full.get("awayTeam", {}).get("name", "?")
@@ -475,8 +475,8 @@ async def check_second_half_alerts(context):
            # FIX 2: Double-confirm - need 2 polls in a row with same HT score
            count = pending_60.get(m["id"], 0) + 1
            pending_60[m["id"]] = count
-           if count < 2:
-           continue
+           if count < 2: continue
+           
            pending_60.pop(m["id"], None)
            alerted_60.add(m["id"])
            text = f"""
@@ -497,8 +497,8 @@ Reason: Score unchanged since HT, 2nd half underway, late goal value.
         if LADDER_ENABLED and LADDER_MIN_START <= minute <= LADDER_MIN_END and m["id"] in alerted_60 and m["id"] not in alerted_75:
             alerted_75.add(m["id"])
             l_bet, l_min, l_max, l_stake = get_ladder_info(total)
-            if not l_bet:
-                continue
+            if not l_bet: continue
+                
             text = f"""🪜 *LADDER ALERT - 75' - 2ND BET SAME MATCH*
 
 🏆 {comp}
