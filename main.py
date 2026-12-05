@@ -47,8 +47,7 @@ FD_LEAGUES = {
     "EC": "⭐ Euro Championship",
     "WC": "🌍 World Cup",
 }
-FD_CODES = ",".join(FD_LEAGUES.keys())
-
+FD_CODES = "2021,2016,2014,2019,2002,2015,2003,2017,2013,2001,2018,2000"
 # --- TheSportsDB: searched by name at runtime ---
 TSDB_LEAGUES = {
     "SPL": ("🇸🇦 Saudi Pro League", "Saudi"),
