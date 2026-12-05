@@ -1,4 +1,5 @@
 # main.py - Football Bot: football-data.org + TheSportsDB + 2nd Half Goal Alerts (60' + 75' Ladder)
+import threading
 import os, requests
 from datetime import datetime, timedelta, timezone
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
