@@ -151,6 +151,8 @@ def norm_fd(m):
     sc = (m.get("score") or {}).get("fullTime") or {}
     st = m.get("status") or ""
     return {
+        "id": f"FD-{m.get('id')}",
+        "league": (m.get("competition") or {}).get("name", ""),
         "home": (m.get("homeTeam") or {}).get("name", "?"),
         "away": (m.get("awayTeam") or {}).get("name", "?"),
         "hs": sc.get("home") if sc.get("home") is not None else 0,
@@ -158,6 +160,7 @@ def norm_fd(m):
         "status": "LIVE" if st in ("LIVE", "IN_PLAY", "PAUSED") else st,
         "minute": "",
         "time": (m.get("utcDate") or "")[11:16],
+    }
     }
 def fmt(m): return f"{m['home']} {m['hs']}-{m['as']} {m['away']} ⏱️ {m['minute']}’" if m["status"] == "LIVE" else f"{m['home']} {m['hs']}-{m['as']} {m['away']} ✅ FT" if m["status"] == "FT" else f"{m['home']} vs {m['away']} 🕐 {m['time']}"
 def menu(): return InlineKeyboardMarkup([[InlineKeyboardButton("⚽ Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")], [InlineKeyboardButton("⏭️ Tomorrow", callback_data="tomorrow"), InlineKeyboardButton("🏆 Leagues", callback_data="leagues")], [InlineKeyboardButton("👑 VIP - Join", callback_data="vip"), InlineKeyboardButton("🧠 Strategy", callback_data="strategy")], [InlineKeyboardButton("💳 Pay / Activate", callback_data="pay"), InlineKeyboardButton("❓ Help", callback_data="help")]])
