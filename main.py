@@ -94,6 +94,25 @@ def tsdb_get(path, params=None):
         return {}
     except Exception:
         return {}
+def tsdb_league_id(code):
+    if code in _tsdb_id_cache:
+        return _tsdb_id_cache[code]
+    name = TSDB_LEAGUES[code][1]
+    try:
+        data = tsdb_get("search_all_leagues.php", {"l": name})
+        leagues = (data or {}).get("leagues") or []
+        for lg in leagues:
+            if lg.get("strSport") == "Soccer":
+                lid = lg.get("idLeague")
+                _tsdb_id_cache[code] = lid
+                return lid
+        if leagues:
+            lid = leagues[0].get("idLeague")
+            _tsdb_id_cache[code] = lid
+            return lid
+    except Exception:
+        pass
+    return None
 def tsdb_day(date_str):
     data = tsdb_get("/eventsday.php", {"d": date_str, "s": "Soccer"})
     events = (data or {}).get("events") or []
