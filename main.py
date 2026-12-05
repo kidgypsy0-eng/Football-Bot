@@ -493,7 +493,7 @@ Score: *{score_str}* (HT: {ht_str} - No 2nd half goal yet)
 Reason: Score unchanged since HT, 2nd half underway, late goal value.
 
 18+ | Bet responsibly. 1% only."""; await send_alert(context.bot,text)
-            if LADDER_ENABLED and LADDER_MIN_START <= minute <= LADDER_MIN_END and m["id"] in alerted_60 and m["id"] not in alerted_75:
+        if LADDER_ENABLED and LADDER_MIN_START <= minute <= LADDER_MIN_END and m["id"] in alerted_60 and m["id"] not in alerted_75:
             alerted_75.add(m["id"])
             l_bet, l_min, l_max, l_stake = get_ladder_info(total)
             if not l_bet: continue
