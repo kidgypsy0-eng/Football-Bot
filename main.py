@@ -400,6 +400,7 @@ LADDER_ENABLED = True  # ✅ LADDER ON
 CHECK_EVERY_SECONDS = 120
 
 alerted_60 = set()
+pending_60 = {}
 alerted_75 = set()
 
 def get_bet_info(total_goals):
@@ -458,10 +459,11 @@ async def check_second_half_alerts(context):
         ht_home, ht_away = ht.get("home"), ht.get("away")
         ft = (full.get("score", {}) or {}).get("fullTime", {}) or {}
         cur_home, cur_away = ft.get("home"), ft.get("away")
-        if ht_home is None or cur_home is None:
-            continue
         if ht_home != cur_home or ht_away != cur_away:
-            continue
+    # Goal happened - clear any pending confirm, no alert
+    pending_60.pop(m["id"], None)
+    continue
+        
         minute = estimate_minute(full.get("utcDate", ""))
         total = cur_home + cur_away
         bet, min_odds, max_odds, stake = get_bet_info(total)
@@ -472,10 +474,14 @@ async def check_second_half_alerts(context):
         away = full.get("awayTeam", {}).get("name", "?")
         score_str = f"{cur_home}-{cur_away}"
         ht_str = f"{ht_home}-{ht_away}"
-        if ALERT_MIN_START <= minute <= ALERT_MIN_END and m["id"] not in alerted_60:
-            alerted_60.add(m["id"])
-            text = f"""🔔 *2ND HALF GOAL ALERT - {minute}'*
-
+        if ALERT_MIN_START <= minute <= ALERT_MIN_END + 2 and m["id"] not in alerted_60:
+           # FIX 2: Double-confirm - need 2 polls in a row with same HT score
+           count = pending_60.get(m["id"], 0) + 1
+           pending_60[m["id"]] = count
+           if count < 2:
+           continue
+           pending_60.pop(m["id"], None)
+           alerted_60.add(m["id"])
 🏆 {comp}
 {home} vs {away}
 Score: *{score_str}* (HT: {ht_str} - No 2nd half goal yet)
