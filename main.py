@@ -128,24 +128,8 @@ def tsdb_league_next(code, days=7):
     return [norm_tsdb(e, TSDB_LEAGUES[code][0]) for e in events[:20]]
 
 # ---------- Formatting / Menu / Texts ----------
-def fmt(m):
-    if m["status"] == "LIVE":
-        score = f"{m['sh'] if m['sh'] is not None else 0} - {m['sa'] if m['sa'] is not None else 0}"
-        return f"🔴 LIVE {m['minute']} | {m['comp']}\n{m['home']} {score} {m['away']}\n🕐 {m['date']} | ID: {m['id']}"
-    if m["status"] == "FT":
-        score = f"{m['sh'] if m['sh'] is not None else 0} - {m['sa'] if m['sa'] is not None else 0}"
-        return f"✅ FT | {m['comp']}\n{m['home']} {score} {m['away']}\n🕐 {m['date']} | ID: {m['id']}"
-    return f"📅 {m['comp']}\n{m['home']} vs {m['away']}\n🕐 {m['date']} | ID: {m['id']}"
-
-
-   def menu():
-    kb = [
-        [InlineKeyboardButton("⚽ Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")],
-        [InlineKeyboardButton("⏭️ Tomorrow", callback_data="tomorrow"), InlineKeyboardButton("🏆 Leagues", callback_data="leagues")],
-        [InlineKeyboardButton("👑 VIP - Join", callback_data="vip"), InlineKeyboardButton("🧠 Strategy", callback_data="strategy")],
-        [InlineKeyboardButton("💳 Pay / Activate", callback_data="pay"), InlineKeyboardButton("❓ Help", callback_data="help")]
-    ]
-    return InlineKeyboardMarkup(kb)
+def fmt(m): return f"{m['home']} {m['hs']}-{m['as']} {m['away']} ⏱️ {m['minute']}’" if m["status"] == "LIVE" else f"{m['home']} {m['hs']}-{m['as']} {m['away']} ✅ FT" if m["status"] == "FT" else f"{m['home']} vs {m['away']} 🕐 {m['time']}"
+def menu(): return InlineKeyboardMarkup([[InlineKeyboardButton("⚽ Today", callback_data="today"), InlineKeyboardButton("🔴 Live", callback_data="live")], [InlineKeyboardButton("⏭️ Tomorrow", callback_data="tomorrow"), InlineKeyboardButton("🏆 Leagues", callback_data="leagues")], [InlineKeyboardButton("👑 VIP - Join", callback_data="vip"), InlineKeyboardButton("🧠 Strategy", callback_data="strategy")], [InlineKeyboardButton("💳 Pay / Activate", callback_data="pay"), InlineKeyboardButton("❓ Help", callback_data="help")]])
 def main_keyboard():
     def main_keyboard(): return ReplyKeyboardMarkup([[KeyboardButton("⚽ Today"), KeyboardButton("🔴 Live")], [KeyboardButton("⏭️ Tomorrow"), KeyboardButton("🏆 Leagues")], [KeyboardButton("👑 VIP"), KeyboardButton("🧠 Strategy")], [KeyboardButton("💳 Pay"), KeyboardButton("❓ Help")]], resize_keyboard=True)
 def leagues_text():
