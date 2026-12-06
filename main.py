@@ -398,7 +398,8 @@ LADDER_MIN_START = 73
 LADDER_MIN_END = 78
 LADDER_ENABLED = True  # ✅ LADDER ON
 CHECK_EVERY_SECONDS = 120
-
+tsdb_ht = {}  # mid -> (home, away) score at start of 2nd half
+tsdb_alerted_75 = set()
 alerted_60 = set()
 pending_60 = {}
 alerted_75 = set()
@@ -469,31 +470,45 @@ async def check_tsdb_second_half_alerts(context):
             away_goals = int(ev.get("intAwayScore") or 0)
         except:
             continue
-        if home_goals != 0 or away_goals != 0:
-            continue
 
         league_name = ev.get("strLeague") or "Football"
         home = ev.get("strHomeTeam") or "Home"
         away = ev.get("strAwayTeam") or "Away"
-        mid = f"tsdb:{ev.get('idEvent')}"
+        mid = f"tsdb-{ev.get('idEvent')}"
         total = home_goals + away_goals
+
+        # 1. Snapshot HT score: first time we see it in 2nd half
+        if minute >= 46 and mid not in tsdb_ht:
+            tsdb_ht[mid] = (home_goals, away_goals)
+
+        if mid not in tsdb_ht:
+            continue
+
+        ht_home, ht_away = tsdb_ht[mid]
+
+        # 2. If score changed since HT -> no alert, cancel
+        if home_goals != ht_home or away_goals != ht_away:
+            continue
+
+        ht_str = f"{ht_home}-{ht_away}"
+        score_str = f"{home_goals}-{away_goals}"
         bet, min_odds, max_odds, stake = get_bet_info(total)
 
-        if minute >= 60 and mid not in alerted_60:
+        # 3. 60' alert - score unchanged since HT
+        if 58 <= minute <= 65 and mid not in alerted_60:
             alerted_60.add(mid)
-            text = f"""🏆 *{league_name}*
-{home} vs {away}
-Score: *{home_goals}-{away_goals}* (HT: {home_goals}-{away_goals}) - No 2nd half goal yet)
+            text = f"""🚨 *{league_name}*\n\n{home} vs {away}\nScore: *{score_str}* (HT: {ht_str}) - No 2nd half goal yet\n\n🎯 *BET: {bet}*\n✅ Bet ONLY if live odds are *{min_odds} - {max_odds}*\n❌ SKIP if odds below *{min_odds}* - No value, do not force it\n💰 Stake: *{stake}*\n\n⚠️ Check odds on YOUR bookmaker now - odds move fast.\nReason: Score unchanged since HT, 2nd half underway, late goal value.\n\n18+ | Bet responsibly. 1% only."""
+            await send_alert(context.bot, text)
+            continue
 
-✅ *BET: {bet}*
-🟢 Bet ONLY if live odds are *{min_odds}* - *{max_odds}*
-❌ SKIP if odds below *{min_odds}* - No value, do not force it
-💰 Stake: *{stake}*
-
-⚠️ Check odds on YOUR bookmaker now - odds move fast.
-Reason: Score unchanged since HT, 2nd half underway, late goal value.
-
-18+ | Bet responsibly, 1% only."""
+        # 4. 75' ladder alert - still unchanged since HT
+        if 73 <= minute <= 78 and mid in alerted_60 and mid not in tsdb_alerted_75:
+            l_bet, l_min, l_max, l_stake = get_ladder_info(total)
+            if not l_bet:
+                continue
+            tsdb_alerted_75.add(mid)
+            text = f"""🏆 *LADDER ALERT - 75' - 2ND BET SAME MATCH*\n\n{league_name}\n{home} vs {away}\nScore: *{score_str}* (HT: {ht_str}) - Still no 2nd half goal\n\nWe already alerted this match at 60'. Still 0 goals in 2nd half.\n\n🎯 *BET AGAIN: {l_bet}*\n✅ Bet ONLY if live odds are *{l_min}+* (expect ~2.00+ now)\n❌ SKIP if odds below *{l_min}*\n💰 Stake: *{l_stake}* - Smaller on same match / same market.\n\nYou now have 2 bets running on same match / same market.\nIf 60' bet wins, you can let ladder run or cash out - your choice.\n\n18+ | Bet responsibly."""
+            await send_alert(context.bot, text)
             await send_alert(context.bot, text)
 async def check_second_half_alerts(context):
     today = datetime.now(timezone.utc).date()
