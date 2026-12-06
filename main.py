@@ -444,7 +444,57 @@ async def send_alert(bot, text):
         await bot.send_message(chat_id=target, text=text, parse_mode="Markdown")
     except Exception as e:
         print(f"Alert send failed: {e}")
+def tsdb_live_matches():
+    try:
+        r = requests.get(
+            "https://www.thesportsdb.com/api/v1/json/4013017/livescore.php?s=Soccer",
+            timeout=20,
+        )
+        data = r.json() or {}
+        events = data.get("events") or []
+    except Exception as e:
+        print(f"TSDB live error: {e}")
+        return []
+    wanted = set(str(v) for v in TSDB_LEAGUES.values())
+    return [ev for ev in events if str(ev.get("idLeague")) in wanted]
 
+async def check_tsdb_second_half_alerts(context):
+    for ev in tsdb_live_matches():
+        try:
+            minute = int(str(ev.get("strProgress") or "0").replace("'", "").strip() or 0)
+        except:
+            continue
+        try:
+            home_goals = int(ev.get("intHomeScore") or 0)
+            away_goals = int(ev.get("intAwayScore") or 0)
+        except:
+            continue
+        if home_goals != 0 or away_goals != 0:
+            continue
+
+        league_name = ev.get("strLeague") or "Football"
+        home = ev.get("strHomeTeam") or "Home"
+        away = ev.get("strAwayTeam") or "Away"
+        mid = f"tsdb:{ev.get('idEvent')}"
+        total = home_goals + away_goals
+        bet, min_odds, max_odds, stake = get_bet_info(total)
+
+        if minute >= 60 and mid not in alerted_60:
+            alerted_60.add(mid)
+            text = f"""🏆 *{league_name}*
+{home} vs {away}
+Score: *{home_goals}-{away_goals}* (HT: {home_goals}-{away_goals}) - No 2nd half goal yet)
+
+✅ *BET: {bet}*
+🟢 Bet ONLY if live odds are *{min_odds}* - *{max_odds}*
+❌ SKIP if odds below *{min_odds}* - No value, do not force it
+💰 Stake: *{stake}*
+
+⚠️ Check odds on YOUR bookmaker now - odds move fast.
+Reason: Score unchanged since HT, 2nd half underway, late goal value.
+
+18+ | Bet responsibly, 1% only."""
+            await send_alert(context.bot, text)
 async def check_second_half_alerts(context):
     today = datetime.now(timezone.utc).date()
     matches = fd_matches(str(today - timedelta(days=1)), str(today + timedelta(days=1)), status="LIVE")
@@ -516,6 +566,7 @@ If 60' bet wins, you can let ladder run or cash out - your choice.
 
 18+ | Bet responsibly."""
             await send_alert(context.bot, text)
+    await check_tsdb_second_half_alerts(context)
 async def handle_menu_text(update, context):
     text = update.message.text or ""
     today = datetime.now(timezone.utc).date()
